@@ -61,6 +61,9 @@ jobs:
             mysql://root:${{ secrets.DB_MYSQL_ROOT_PASSWORD }}@mattermost-mysql/mattermost \
             postgresql://postgres:${{ secrets.DB_POSTGRES_PASSWORD }}@mattermost-postgres/mattermost
 
+          echo "Moving migrated schema 'mattermost' to 'public'..."
+          docker exec mattermost-postgres psql -U postgres -d mattermost -c "DROP SCHEMA IF EXISTS public CASCADE; ALTER SCHEMA mattermost RENAME TO public; ALTER SCHEMA public OWNER TO postgres; GRANT ALL ON SCHEMA public TO postgres;"
+
       - name: Mark Migration as Completed
         if: steps.check_status.outputs.already_migrated == 'false'
         run: touch "$HOME/.mattermost_migration_completed"
