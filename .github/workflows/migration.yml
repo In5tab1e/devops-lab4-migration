@@ -61,8 +61,23 @@ jobs:
             mysql://root:${{ secrets.DB_MYSQL_ROOT_PASSWORD }}@mattermost-mysql/mattermost \
             postgresql://postgres:${{ secrets.DB_POSTGRES_PASSWORD }}@mattermost-postgres/mattermost
 
-          echo "Moving migrated schema 'mattermost' to 'public' and fixing search_path..."
-          docker exec mattermost-postgres psql -U postgres -d mattermost -c "DROP SCHEMA IF EXISTS public CASCADE; ALTER SCHEMA mattermost RENAME TO public; ALTER SCHEMA public OWNER TO postgres; GRANT ALL ON SCHEMA public TO postgres; ALTER DATABASE mattermost SET search_path TO public; DELETE FROM db_migrations WHERE version >= 92;"
+          echo "Moving migrated schema 'mattermost' to 'public' and preparing Postgres types..."
+          docker exec mattermost-postgres psql -U postgres -d mattermost -c "
+            DROP SCHEMA IF EXISTS public CASCADE;
+            ALTER SCHEMA mattermost RENAME TO public;
+            ALTER SCHEMA public OWNER TO postgres;
+            GRANT ALL ON SCHEMA public TO postgres;
+            ALTER DATABASE mattermost SET search_path TO public;
+            DELETE FROM db_migrations WHERE version >= 92;
+            DO \$\$ BEGIN
+              IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'channel_type') THEN
+                CREATE TYPE channel_type AS ENUM ('O', 'P', 'D', 'G');
+              END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'team_type') THEN
+                CREATE TYPE team_type AS ENUM ('O', 'I');
+              END IF;
+            END \$\$;
+          "
 
       - name: Mark Migration as Completed
         if: steps.check_status.outputs.already_migrated == 'false'
